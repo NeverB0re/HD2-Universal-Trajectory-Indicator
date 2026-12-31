@@ -1,6 +1,7 @@
 -- The network weapon types that declare a fire mode field (if5_pz), by their stand-in names: from NarrowHUD's
--- game data (luka189, github.com/luka189/NarrowHUD, src/data_generated.lua, game build 26088801). Based on NarrowHUD by
--- luka189; its licence is in THIRD_PARTY_NOTICES.txt. build.py puts this in universal_trajectory_indicator.lua's "@WEAPON_TYPES@".
+-- game data (luka189, github.com/luka189/NarrowHUD, src/data_generated.lua, builds 26088801/26926980) and verified
+-- against local Steam build 27243501 generated.network_config (24 added, bsb6dbb/913cc553 removed). Based on NarrowHUD
+-- by luka189; its licence is in THIRD_PARTY_NOTICES.txt. build.py puts this in "@WEAPON_TYPES@".
 return [[
 cb5i1m rt6fam r8qx1x ayy2lmj tspk_2d nor4hjc g_b_smc u2rur0f baj_bt xtkwjc p4p3w1g q_ds4ja hhgr6ab d3kc2ja
 fy1w9ra vb9v6c o11x9tk zn0uqwd ooyfyk zoaemkb hsiotza asugoqa h9cayib pyo51wa eqxvds fhqmg0a b8ayvi r0sk8kb
@@ -15,7 +16,7 @@ kmmxe7b oafcf7 qzc20g ho_zkj j_9h5e fsxuztb ghf0k8 xwyv6va h2u8a4d b7fc4yb xq431
 p5xmp1e q_u2bmc o97598 ug33y9f g7cylgd kbv6zx yl2gysa fkgswoa bk_010a r1mvgg kur75r uc27r8 oxnktga lh9psp
 vrkgtza xucjhyb t2d8jce vkviu1b wz3jut hbae32 n03j_i v6a39yb v7ah_nc ugrii2 lean2wa wg3mv1a mfjhk7 xm04dy
 en4ydjb t2a5_nb xjcgsqe we86rxe vk5r_v y1lf8zc tnfqska atz1va mo9cpba jynqi_ pcdv3w d7w57eb tml8eha gmfgr9
-fnodub vqgjhhc rq31jta d882sag wlqsjcf bsb6dbb x_j7xb nl8xrab pglrgxa wgx6kjb g_lw6nb kzxaipa ia4hs6c xtco_xp
+fnodub vqgjhhc rq31jta d882sag wlqsjcf x_j7xb nl8xrab pglrgxa wgx6kjb g_lw6nb kzxaipa ia4hs6c xtco_xp
 lp1so j8b25ha kxp2yo yfh87yd k3a8cca ulzw2bd agsgufb ub3mcka qgnxc5 sjviib p7z6_af jc8o2bb lhxfy_ f3wys2
 sabad8c znvy6p ia44ole glqzce n_tj4p atms0y i8z202 etbwa4a n9ixixc g8oq5jb kih3u3b n6p87sc c8bzfgk gqvwvd
 zqjzayb tupyfub p640rzc cufoss ydgjp6c hn1gt4 vjxp4bg unppkbd bhd28qa au8yh_b q9lm7k fbak2wd n4vziwa w5vz9i
@@ -27,4 +28,6 @@ x3_zfz wh0u6q fg4kmyl x4eez5 d929yh flwjtq lixbksg kup_rdc t9094pc fpkhqaa htx7g
 n5m8vcd prs40ha lrvzitd zshdarb g4enegg jwajvc emqrkfc y18wpo gtikxeb r21mled tdrcwja vhiibka utnls5a lp5jqga
 so5lnk bzglyn b_rwkhi c4ja4qf a97mzja vxyfjb qldj_r w4ku6pb qt9arse bet0nca sb9b5ib tzvkvjb ln3c6m t1dv17a
 iw3a4hj ngjbpfg gp65z6c so8utv ekpktpa tpge9n a0v0u7b e5j54r tc9txxa fzzqcab xle70k ny71w4j jnqcrdc ne17gi
+otqc41 p37obd u810a3b nxq7p9b opz04kd j0s5euc j3aeo2f tgau6if evf9l2b hnobeca d3kmjrg vqsf6e kajsf1e flojm4b
+a7kinh f8pynfg xcek20c jfj8m7 w22k0hb n4jcnne ef053b huotea nd6t0v fi86sp
 ]]

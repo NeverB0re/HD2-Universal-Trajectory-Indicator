@@ -1,3 +1,19 @@
+Changelog 1.3.0 (compared with 1.2.1, English):
+Added Toggle Aim support by reading the game's aiming flag (updated for Update 8.0 / Hotfix 8.0.1, builds 26926980 and 27243501), so weapon arcs and aim circles work without holding right mouse.
+Fixed AR/GL-21 One-Two grenade-launcher arc staying stuck on after switching back to normal bullets.
+Added F9 option "Grenade throw key" supporting G (default), Mouse 3 (Middle), Mouse 4/5 (side buttons), common keyboard keys, and a custom keyboard/controller bind.
+Updated weapon network type catalog for Update 8.0 / Hotfix 8.0.1.
+Added explicit Chef dependency / keep-on-crash headers, safe entry guards for Boot Mod Loader and MDL3 + Chef Hand-off coexistence, and mod version reporting to Chef Shared Loader.
+Existing settings and learned grenade throws carry over. Live Steam build (Chef Shared Loader) only; no HellForge / Bingus port planned.
+
+변경 내역 1.3.0 (1.2.1 대비, 한국어):
+게임의 조준 상태 플래그(업데이트 8.0 / 핫픽스 8.0.1, 빌드 26926980·27243501 반영)를 읽어 토글 조준(Toggle Aim)에서도 무기 궤적과 조준 원이 정상 표시되도록 개선했습니다.
+AR/GL-21 One-Two에서 하부 유탄 발사기 사용 후 일반 탄환 모드로 돌아와도 궤적이 남던 버그를 수정했습니다.
+F9 설정에 "Grenade throw key" 옵션을 추가해 G(기본값), 마우스 3/4/5(휠·측면 버튼), 주요 키보드 키 및 사용자 지정 키/패드 바인딩을 지원합니다.
+업데이트 8.0 / 핫픽스 8.0.1에 맞춰 무기 네트워크 타입 목록을 갱신했습니다.
+Boot Mod Loader 및 MDL3 + Chef Hand-off 공존을 위한 Chef 의존성/크래시 유지 헤더와 진입 가드, 로더 버전 표시를 추가했습니다.
+기존 설정과 학습된 수류탄 보정값은 그대로 이어집니다. 라이브 Steam 빌드(Chef Shared Loader) 전용이며 HellForge / Bingus 백포트 계획은 없습니다.
+
 Changelog 1.2.1 (compared with 1.2.0, English):
 Fix weapon arcs appearing while on the ship or operating an emplacement.
 Fix unwanted arcs below unsupported weapons, including the Sterilizer and Cremator, when aiming high or diving.

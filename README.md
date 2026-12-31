@@ -1,5 +1,18 @@
 # Universal Trajectory Indicator
 
+Formerly **Stratagem and C4 Trajectory**. A **HELLDIVERS 2** mod for **Chef Shared Loader** (live Steam build, Lua 5.1)
+that draws 3D trajectory arcs for stratagem balls, C4 charges, grenades and ballistic weapons, plus a third-person aim
+circle for rifles without a default crosshair.
+
+Latest release: **1.3.0** (2026-12-31) — adds Toggle Aim support (Update 8.0 / Hotfix 8.0.1), fixes the AR/GL-21
+One-Two grenade-launcher stuck-arc bug, adds an F9 `Grenade throw key` option (including Mouse 3/4/5 and custom
+keyboard/controller binds), refreshes the 8.0.1 weapon type catalog, and adds Boot/MDL3 Chef Hand-off coexistence guards.
+
+- [Changelog](CHANGELOG.md)
+- [Nexus page text (BBCode, EN + KO)](PUBLISH_NEXUS.txt)
+- [Nexus changelog & overview text](NEXUS_EXTRAS.txt)
+- [Technical reference notes](docs/TECHNICAL_NOTES.md)
+
 The project folder is `universal-trajectory-indicator`; its source is `src/universal_trajectory_indicator.lua`.
 New builds write `universal_trajectory_indicator.log` in the game settings folder. Existing logs remain historical records.
 The legacy resource key `mods/codex/throwable_arcs` and manifest Guid are compatibility identifiers: they preserve existing settings and learned throws.

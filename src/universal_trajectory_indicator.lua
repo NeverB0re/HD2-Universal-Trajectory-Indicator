@@ -1,4 +1,6 @@
 -- HD2-Addon: mods/codex/throwable_arcs
+-- HD2-Requires: chef-shared-loader >= 1.4.0
+-- HD2-Keep-On-Crash: yes
 -- Universal Trajectory Indicator: while a stratagem ball is in my hand and left mouse is held, or C4 is aimed with right mouse, draws
 -- where it will fly. The arc is a world line: the game hides it behind walls and ground, so where it goes into the
 -- ground is where it lands (the terrain can't be asked). Below native Render Scale the game clips the 3D scene's drawing
@@ -8,8 +10,11 @@
 -- C4's hand pose and mode are read as NarrowHUD by luka189 reads them (Nexus 17882); the armour table comes from HD2
 -- Transmog's catalog (Nexus 16633).
 local chef = ...
-local M = {}
-local VERSION = '1.2.1'
+if type(chef) ~= 'table' or type(chef.call_kind) ~= 'function' or type(chef.camera) ~= 'function' then
+  return nil
+end
+local VERSION = '1.3.0'
+local M = { version = VERSION }
 
 if chef.has and chef.has('own_log') then chef.own_log('universal_trajectory_indicator') end
 local function log(fmt, ...) chef.log(fmt, ...) end
@@ -451,7 +456,8 @@ local c4_obj = { goid = nil, world = nil, next = 0 }
 -- (in a function of its own: the file is near Lua 5.1's 200 locals)
 local read_field = (function()
 local FIELD_ID = { [C4_OPTIONS] = '31f86165', [C4_OWNER] = '3ccffa7f', [C4_CARRY] = '788b9753', if5_pz = '49c250a6',
-                   u4d1h9a = 'f27c68e', rm_qp0d = 'bdc1cb8a', x4joxek = 'af97ede7' }
+                   u4d1h9a = 'f27c68e', rm_qp0d = 'bdc1cb8a', x4joxek = 'af97ede7', rmgiapw = '6ff0e58a',
+                   position = '8bbeb160' }
 local declared = {}              -- type name -> { [field id] = true }, or false when the info isn't given
 return function(gs, goid, type_name, field, tag)
   local set = declared[type_name]
@@ -1044,6 +1050,57 @@ AIMING.field_point = (function()
   end
 end)()
 
+-- Toggle Aim state from the local avatar's flags block 6ff0e58a (rmgiapw), matching NarrowHUD 3.1.2's bit layout:
+-- builds 26088801 & 26251122 use word 2 bit 18; build 26926980 (8.0.0) and newer use word 2 bit 19.
+AIMING.avatar_aiming = (function()
+  local BEFORE = {
+    ['stingray:46659e176252a3ac4eb5436b25e7cef665a8c71afa243'] = true,   -- 26088801 (7.2.1)
+    ['stingray:46805437a3d445f9df7662b60086ac8ae3c65b5c95da6'] = true,   -- 26251122 (7.2.2)
+  }
+  local KNOWN = {
+    ['stingray:46659e176252a3ac4eb5436b25e7cef665a8c71afa243'] = true,   -- 26088801 (7.2.1)
+    ['stingray:46805437a3d445f9df7662b60086ac8ae3c65b5c95da6'] = true,   -- 26251122 (7.2.2)
+    ['stingray:4744791554db30f4e24af73aa9b286d220c27960fd8f9'] = true,   -- 26926980 (8.0.0)
+    ['stingray:47662f7acf2b6c3044685eb83788ae52382ad92c699f9'] = true,   -- 27243501 (8.0.1)
+  }
+  local bit, build_checked, build_ok, unit, world, cached, next_at = 19, false, false, nil, nil, false, 0
+  return function()
+    if not build_checked then
+      build_checked = true
+      local b = chef.call_kind('Application.build_identifier', 'aim flags build')
+      if type(b) == 'string' and b ~= '' then
+        local clean = string.gsub(b, '%s+', '')
+        bit = BEFORE[clean] and 18 or 19
+        build_ok = true
+        if not KNOWN[clean] then
+          log('aim flags: build %s (using word 2 bit %d for toggle aim)', clean, bit)
+        end
+      else
+        build_ok = false
+        return false
+      end
+    end
+    if not build_ok then return false end
+    local w = chef.world_id()
+    local t = now()
+    if unit ~= me_unit or world ~= w then
+      unit, world, cached, next_at = me_unit, w, false, 0
+    end
+    if t < next_at then return cached end
+    next_at = t + 0.05
+    local gs = chef.call_kind('Network.game_session', 'aim flags session')
+    local avatar = gs and AIMING.avatar(gs)
+    if not avatar then cached = false; return false end
+    local f = read_field(gs, avatar, 'vvhx8ga', 'rmgiapw', 'aim flags')
+    local w2 = type(f) == 'table' and f[2]
+    if type(w2) ~= 'string' or #w2 ~= 16 then cached = false; return false end
+    local d = 16 - math.floor(bit / 4)
+    local nib = tonumber(w2:sub(d, d), 16)
+    cached = nib ~= nil and math.floor(nib / (2 ^ (bit % 4))) % 2 == 1
+    return cached
+  end
+end)()
+
 -- If the field can't be read: the animation's target 'aim_constraint_target', about 100 m out and with the same turn lag
 -- (test.c3: as good as the field far off, up to 4.6 degrees off it within 20 m, where it doesn't run through the muzzle).
 -- Found once per helldiver and world, read once a frame. Nil while it can't be read.
@@ -1541,22 +1598,32 @@ local function weapon_path(c, w, muzzle, aim)
   return pts
 end
 
--- test.8: is the underbarrel launcher selected? As NarrowHUD tells it: my weapons' network objects, their fire mode
--- field (if5_pz) with the 8 bit set selects the underbarrel. Which of my objects are weapons is found by trying each
--- against the weapon types that declare that field (WEAPON_TYPES, from NarrowHUD's data), UB_BUDGET tries a frame (as
--- host I own every soldier's objects: thousands); a field is read only from an object just found to be of such a type
--- (reading one a type doesn't declare can end the game). Only while the One-Two is in hand; my objects looked for again
--- every UB_LOOK s.
+-- Is the AR/GL-21 One-Two's underbarrel launcher selected? Narrow strictly to the One-Two's verified network type
+-- (3244dc49 / stand-in name na3ik9, confirmed declaring if5_pz/49c250a6 in build 27243501 and in NarrowHUD's data)
+-- so another weapon's underbarrel bit cannot leave the One-Two arc stuck on. When multiple live One-Two objects are
+-- owned, prefer the one closest to the held unit (guarded Vector3 position), else the highest object id.
 local underbarrel_on = (function()
-  local TYPES, FIRE_MODE, UB_BUDGET, UB_LOOK = {}, 'if5_pz', 300, 2
-  for name in ("@WEAPON_TYPES@"):gmatch('%S+') do TYPES[#TYPES + 1] = name end
+  local ONE_TWO_TYPE, FIRE_MODE, POS_FIELD, UB_BUDGET, UB_LOOK = 'na3ik9', 'if5_pz', 'position', 300, 2
+  local HAS_CATALOG = false
+  for name in ("@WEAPON_TYPES@"):gmatch('%S+') do
+    if name == ONE_TWO_TYPE then HAS_CATALOG = true; break end
+  end
   local session, tried, weapons, next_look = nil, {}, {}, 0
   local function call(name, tag, ...) return chef.call_kind(name, 'ub ' .. tag, ...) end
-  return function()
+  local function obj_pos(gs, g)
+    local v = read_field(gs, g, ONE_TWO_TYPE, POS_FIELD, 'ub pos')
+    local kind = type(v)
+    if v == nil or kind == 'table' or kind == 'string' or kind == 'number' or kind == 'boolean' then return nil end
+    if call('Script.type_name', 'ub pos type', v) ~= 'Vector3' then return nil end
+    local x, y, z = call('Vector3.to_elements', 'ub pos', v)
+    if type(x) == 'number' and type(y) == 'number' and type(z) == 'number' and x == x and y == y and z == z then
+      return x, y, z
+    end
+  end
+  return function(weapon_unit)
+    if not HAS_CATALOG then return false end
     local gs = call('Network.game_session', 'session')
     if not gs then return false end
-    -- (by the world: the session comes back as a new value each call, and test.9 started over every frame, 19,000
-    -- "my object is weapon type" lines in a mission)
     if chef.world_id() ~= session then session, tried, weapons = chef.world_id(), {}, {} end
     if now() >= next_look then
       next_look = now() + UB_LOOK
@@ -1567,32 +1634,45 @@ local underbarrel_on = (function()
     local budget = UB_BUDGET
     for g, i in pairs(tried) do
       if budget <= 0 then break end
-      if type(i) == 'number' then
-        if i == 1 and call('GameSession.game_object_exists', 'exists', gs, g) ~= true then i = #TYPES + 1 end
-        while budget > 0 and i <= #TYPES do
-          budget = budget - 1
-          if call('GameSession.game_object_is_type', 'type', gs, g, TYPES[i]) == true then
-            weapons[g] = TYPES[i]
-            log('one-two: my object %s is weapon type %s', tostring(g), TYPES[i])
-            break
-          end
-          i = i + 1
+      if i == 1 then
+        budget = budget - 1
+        if call('GameSession.game_object_exists', 'exists', gs, g) == true
+           and call('GameSession.game_object_is_type', 'type', gs, g, ONE_TWO_TYPE) == true then
+          weapons[g] = ONE_TWO_TYPE
+          log('one-two: my object %s is weapon type %s', tostring(g), ONE_TWO_TYPE)
         end
-        -- (test.8-9 wrote this as "(...) and false or i", which is always i: found again every frame)
-        if weapons[g] or i > #TYPES then tried[g] = false else tried[g] = i end
+        tried[g] = false
       end
     end
-    local on = false
+    local live = {}
     for g, name in pairs(weapons) do
       if call('GameSession.game_object_exists', 'exists', gs, g) == true
          and call('GameSession.game_object_is_type', 'type', gs, g, name) == true then
-        local fm = read_field(gs, g, name, FIRE_MODE, 'ub fire mode')
-        if type(fm) == 'number' and math.floor(fm / 8) % 2 == 1 then on = true end
+        live[#live + 1] = g
       else
         weapons[g], tried[g] = nil, nil
       end
     end
-    return on
+    if #live == 0 then return false end
+    local pick = live[1]
+    if #live > 1 then
+      local wx, wy, wz
+      if weapon_unit and chef.unit_alive(weapon_unit) then wx, wy, wz = chef.unit_position(weapon_unit) end
+      local best_d, best_id
+      for _, g in ipairs(live) do
+        if wx then
+          local ox, oy, oz = obj_pos(gs, g)
+          if ox then
+            local d = (ox - wx) ^ 2 + (oy - wy) ^ 2 + (oz - wz) ^ 2
+            if not best_d or d < best_d then best_d, pick = d, g end
+          end
+        end
+        if type(g) == 'number' and (not best_id or g > best_id) then best_id = g end
+      end
+      if not best_d and best_id then pick = best_id end
+    end
+    local fm = read_field(gs, pick, ONE_TWO_TYPE, FIRE_MODE, 'ub fire mode')
+    return type(fm) == 'number' and math.floor(fm / 8) % 2 == 1
   end
 end)()
 
@@ -2042,6 +2122,41 @@ local grenade = (function()
   local M2 = { on = true }
   function M2.stop() if watch then watch.stop() end end
   -- called every frame; free: nothing else is drawn. Returns the arc's points, or nil
+  M2.key_choice = 1
+  M2.custom_bind = nil
+  local GRENADE_KEYS = {
+    { kind = 'key', name = 'g' },
+    { kind = 'mouse', names = { 'middle', 'middle button' } },
+    { kind = 'mouse', names = { 'extra_1', 'x button 1' } },
+    { kind = 'mouse', names = { 'extra_2', 'x button 2' } },
+    { kind = 'key', name = 'q' },
+    { kind = 'key', name = 'e' },
+    { kind = 'key', name = 'f' },
+    { kind = 'key', name = 'c' },
+    { kind = 'key', name = 'v' },
+    { kind = 'key', name = 'x' },
+    { kind = 'key', name = 'z' },
+    { kind = 'key', name = 't' },
+    { kind = 'key', name = '4' },
+    { kind = 'custom' },
+    { kind = 'none' },
+  }
+  function M2.throw_key_down()
+    local spec = GRENADE_KEYS[M2.key_choice] or GRENADE_KEYS[1]
+    if spec.kind == 'none' then return false end
+    if spec.kind == 'custom' then
+      return M2.custom_bind ~= nil and type(M2.custom_bind.down) == 'function' and M2.custom_bind.down() == true
+    end
+    if spec.kind == 'mouse' then
+      if type(chef.mouse_down) ~= 'function' then return false end
+      for _, name in ipairs(spec.names) do
+        if chef.mouse_down(name) == true then return true end
+      end
+      return false
+    end
+    return chef.key_down(spec.name) == true
+  end
+
   function M2.update(c, free)
     local t = now()
     if context ~= me_unit or world_seen ~= chef.world_id() then
@@ -2050,7 +2165,7 @@ local grenade = (function()
       said_hand = nil
     end
     local grip = hand_pose()
-    local keys = chef.key_down('g') == true or throw_down or aim_down
+    local keys = M2.throw_key_down() or throw_down or aim_down
     local posed = grip == 40 or grip == 41 or grip == 42
     local hand = (held or keys or posed or grip == nil) and right_hand() or nil
     if watch and ((keys and not last_keys) or (posed and grip ~= last_grip)) and t >= refresh_at then
@@ -2142,13 +2257,14 @@ local function weapon_aimed(c)
     said_weapon, held, held_miss, weapon_log_at = nil, nil, nil, 0
     return nil
   end
-  if not ((weapon_arcs or AIMING.circle_on) and aim_down) then
+  local weapon_aiming = aim_down or AIMING.avatar_aiming()
+  if not ((weapon_arcs or AIMING.circle_on) and weapon_aiming) then
     said_weapon, held = nil, nil
     weapon_log_at = 0
     return AIMING.idle_circle(c)
   end
   local kind, u = held_weapon(c)
-  if kind and WEAPONS[kind].ub and not underbarrel_on() then kind = nil end     -- (its rifle: no arc)
+  if kind and WEAPONS[kind].ub and not underbarrel_on(u) then kind = nil end     -- (its rifle: no arc)
   if kind and (WEAPONS[kind].off or not (WEAPONS[kind].circle and AIMING.circle_on or not WEAPONS[kind].circle and weapon_arcs)) then
     kind, held_miss = nil, nil
   end
@@ -2215,7 +2331,16 @@ if chef.has and chef.has('menu') then
   toggle('stratagem_arcs', 'Stratagem arcs', true, function(v) AIMING.stratagem_on = v end, 'Stratagems, C4 and grenades')
   toggle('c4_arcs', 'C4 arcs', true, function(v) AIMING.c4_on = v end)
   toggle('c4_icon', 'C4 mode icon by the crosshair', true, function(v) show_icon = v end)
-  toggle('grenade_arcs', 'Grenade arcs (G held, or one in hand aimed)', true, function(v) grenade.on = v end)
+  toggle('grenade_arcs', 'Grenade arcs (throw key held, or one in hand aimed)', true, function(v) grenade.on = v end)
+  grenade.key_choice = chef.option('grenade_key', {
+    type = 'choice', label = 'Grenade throw key', default = 1,
+    choices = { 'G (default)', 'Mouse 3 (Middle)', 'Mouse 4 (Side 1)', 'Mouse 5 (Side 2)',
+                'Q', 'E', 'F', 'C', 'V', 'X', 'Z', 'T', '4', 'Custom key below', 'None (aim/equip only)' },
+  }) or 1
+  chef.on_change('grenade_key', function(v) grenade.key_choice = tonumber(v) or 1 end)
+  if type(chef.bind) == 'function' then
+    grenade.custom_bind = chef.bind('grenade_key_custom', 'off', 'Custom grenade key (keyboard/pad)')
+  end
   toggle('weapon_arcs', 'All weapon arcs', true, function(v) weapon_arcs = v end, 'Weapon arcs')
   toggle('weapon_arcs_first_person', 'Arcs in first person too', false, function(v) AIMING.first_person = v end)
   local rows = {}
@@ -2427,7 +2552,7 @@ function M.update(dt)
   end
   weapon_diagnostic.vehicle(c, weapon, muzzle, weapon_unit, weapon_kind)
   weapon_diagnostic.update(c, weapon, muzzle, aim, weapon_unit, weapon_kind, aim_mode)
-  local nade = grenade.update(c, not (aiming or c4_aim or h or (weapon and aim_down)))
+  local nade = grenade.update(c, not (aiming or c4_aim or h or (weapon and (aim_down or AIMING.avatar_aiming()))))
   local c4_arc = not aiming and (c4_aim or (h and h.c4))
   if (aiming or c4_aim or h) and not (c4_arc and AIMING.c4_on or not c4_arc and AIMING.stratagem_on) then
     clear_arc()

@@ -1046,20 +1046,18 @@ class ArcTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ test.6 lab
     def test_the_one_two_draws_only_with_its_grenade_launcher(self):
-        with open(os.path.join(HERE, "..", "src", "weapon_types.lua"), encoding="utf-8") as f:
-            third = re.search(r"\[\[\s*(\S+)\s+(\S+)\s+(\S+)", f.read()).group(3)
-        self.lua.eval("""function(f, name)
+        self.lua.eval("""function(f)
           f.E['Network.game_session'] = function() return {} end   -- (a new value each call, as in the game)
           f.E['Network.peer_id'] = function() return 'me' end
           f.E['GameSession.objects_owned_by'] = function() return { 5, 6 } end
           f.E['GameSession.game_object_exists'] = function() return true end
-          f.E['GameSession.game_object_is_type'] = function(gs, g, t) return g == 6 and t == name end
+          f.E['GameSession.game_object_is_type'] = function(gs, g, t) return g == 6 and t == 'na3ik9' end
           f.E['GameSession.game_object_field'] = function(gs, g, field)
             if g == 6 and field == 'if5_pz' then return f.fire_mode end
             error('NATIVE CRASH: an undeclared field')
           end
           f.fire_mode = 1
-        end""")(self.fake, third)
+        end""")(self.fake)
         self.weapon_in_hand("a955c4ea6f6d4203")
         self.fake["mouse"]["right"] = True
         self.frames(5)
@@ -1068,7 +1066,7 @@ class ArcTest(unittest.TestCase):
         self.frames(2)
         self.assertGreater(len(self.lines()), 20)
         logs = self.logs()
-        self.assertIn("one-two: my object 6 is weapon type " + third, logs)
+        self.assertIn("one-two: my object 6 is weapon type na3ik9", logs)
         self.assertIn("weapon aimed: AR/GL-21 One-Two (its grenade launcher)", logs)
         self.assertNotIn("NATIVE CRASH", logs)
         self.assertEqual(logs.count("one-two: my object 6 is weapon type"), 1, "found once, not every frame")
@@ -3195,6 +3193,181 @@ class ArcTest(unittest.TestCase):
         self.fake["mouse"]["right"] = True
         self.frames(3)
         self.assertEqual(self.lines(), [])
+
+    def test_loader_headers_and_non_chef_pre_execution(self):
+        src = ta_build.built_source()
+        lines = src.splitlines()
+        self.assertEqual(lines[0], "-- HD2-Addon: mods/codex/throwable_arcs")
+        self.assertIn("-- HD2-Requires: chef-shared-loader >= 1.4.0", lines[:5])
+        self.assertIn("-- HD2-Keep-On-Crash: yes", lines[:5])
+        for kind in ("none", "string", "empty_table"):
+            with self.subTest(arg=kind):
+                rt = lua51.LuaRuntime(unpack_returned_tuples=True)
+                arg = None if kind == "none" else ("mods/codex/throwable_arcs" if kind == "string" else rt.table())
+                self.assertIsNone(rt.execute(src, arg))
+        # Real Chef table still initializes normally afterward
+        self.weapon_in_hand(self.GL)
+        self.fake["mouse"]["right"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20)
+
+    def test_toggle_aim_uses_avatar_flags_by_build(self):
+        def setup_flags(build_id, w2_hex):
+            self.setUp()
+            self.lua.eval("""function(f, build_id)
+              f.build = build_id
+              f.w2 = '0000000000000000'
+              f.E['Application.build_identifier'] = function() return f.build end
+              f.E['Network.game_session'] = function() return {} end
+              f.E['Network.peer_id'] = function() return 'me' end
+              f.E['Network.object_info'] = function(t)
+                return { fields = { { id = '0f27c68e' }, { id = '6ff0e58a' }, { id = 'bdc1cb8a' }, { id = 'af97ede7' } } }
+              end
+              f.E['GameSession.objects_owned_by'] = function() return { 1 } end
+              f.E['GameSession.game_object_exists'] = function() return true end
+              f.E['GameSession.game_object_is_type'] = function(gs, g, t) return (g == 1 and t == 'un6y1d') or (g == 2 and t == 'vvhx8ga') end
+              f.E['GameSession.game_object_owner'] = function() return 'me' end
+              f.E['GameSession.game_object_field'] = function(gs, g, field)
+                if g == 1 and field == 'u4d1h9a' then return 2 end
+                if g == 2 and field == 'rmgiapw' then
+                  if f.use_flags_val then return f.flags_val end
+                  return { '0000000000000000', f.w2, '0000000000000000' }
+                end
+                return nil
+              end
+            end""")(self.fake, build_id)
+            self.weapon_in_hand(self.GL)
+            self.fake.w2 = w2_hex
+            self.fake["mouse"]["right"] = False
+
+        # Build 26926980 (8.0.0): bit 19 = 0x80000
+        setup_flags("stingray:4744791554db30f4e24af73aa9b286d220c27960fd8f9", "0000000000080000")
+        self.frames(4)
+        self.assertGreater(len(self.lines()), 20, "8.0.0 toggle aim bit 19 should show arc")
+        self.fake.w2 = "0000000000000000"
+        self.fake.t = self.fake.t + 0.1
+        self.frames(2)
+        self.assertEqual(self.lines(), [], "clearing bit 19 should hide arc")
+
+        # Newer / unknown build (e.g. 27243501): uses bit 19 and logs build id once
+        setup_flags("stingray:future27243501", "0000000000080000")
+        self.frames(4)
+        self.assertGreater(len(self.lines()), 20, "newer build toggle aim bit 19 should show arc")
+        self.assertIn("future27243501", self.logs())
+
+        # Pre-8.0 build 26251122: bit 18 = 0x40000; bit 19 alone must NOT trigger
+        setup_flags("stingray:46805437a3d445f9df7662b60086ac8ae3c65b5c95da6", "0000000000080000")
+        self.frames(4)
+        self.assertEqual(self.lines(), [], "pre-8.0 must ignore bit 19")
+        self.fake.w2 = "0000000000040000"
+        self.fake.t = self.fake.t + 0.1
+        self.frames(2)
+        self.assertGreater(len(self.lines()), 20, "pre-8.0 toggle aim bit 18 should show arc")
+
+        # Malformed rmgiapw must return false without error
+        self.fake.use_flags_val = True
+        for bad in (None, "bad", self.lua.table_from(["0000000000000000", "short", "0000000000000000"])):
+            self.fake.flags_val = bad
+            self.fake.t = self.fake.t + 0.1
+            self.frames(2)
+            self.assertEqual(self.lines(), [])
+
+    def test_one_two_ignores_other_weapons_and_stale_objects_and_clears(self):
+        # 1. Another weapon type (Arbitrator vqgjhhc / r8qx1x) with bit 8 set must NOT trigger One-Two arc
+        self.lua.eval("""function(f)
+          f.E['Network.game_session'] = function() return {} end
+          f.E['Network.peer_id'] = function() return 'me' end
+          f.E['GameSession.objects_owned_by'] = function() return { 5, 6 } end
+          f.E['GameSession.game_object_exists'] = function() return true end
+          f.E['GameSession.game_object_is_type'] = function(gs, g, t)
+            return (g == 5 and t == 'vqgjhhc') or (g == 6 and t == 'na3ik9')
+          end
+          f.E['GameSession.game_object_field'] = function(gs, g, field)
+            if field == 'if5_pz' then return g == 5 and 9 or f.fm6 end
+            return nil
+          end
+          f.fm6 = 1
+        end""")(self.fake)
+        self.weapon_in_hand("a955c4ea6f6d4203")
+        self.fake["mouse"]["right"] = True
+        self.frames(5)
+        self.assertEqual(self.lines(), [], "other weapon UB bit must not trigger One-Two arc")
+        # Turn One-Two UB on then back off -> clears immediately
+        self.fake.fm6 = 9
+        self.frames(2)
+        self.assertGreater(len(self.lines()), 20)
+        self.fake.fm6 = 1
+        self.frames(2)
+        self.assertEqual(self.lines(), [], "switching back to rifle mode must clear arc")
+
+        # 2. Stale older na3ik9 object (id 6, fm=9) must not override closer/newer na3ik9 (id 7, fm=1)
+        self.setUp()
+        self.lua.eval("""function(f)
+          f.E['Network.game_session'] = function() return {} end
+          f.E['Network.peer_id'] = function() return 'me' end
+          f.E['Network.object_info'] = function() return { fields = { { id = '49c250a6' }, { id = '8bbeb160' } } } end
+          f.E['GameSession.objects_owned_by'] = function() return { 6, 7 } end
+          f.E['GameSession.game_object_exists'] = function() return true end
+          f.E['GameSession.game_object_is_type'] = function(gs, g, t) return (g == 6 or g == 7) and t == 'na3ik9' end
+          f.E['Script.type_name'] = function(v) return type(v) == 'table' and v._t or type(v) end
+          f.E['Vector3.to_elements'] = function(v) return v[1], v[2], v[3] end
+          f.E['GameSession.game_object_field'] = function(gs, g, field)
+            if field == 'if5_pz' then return g == 6 and 9 or 1 end
+            if field == 'position' then return g == 6 and { 20, 0, 0, _t = 'Vector3' } or { 0.4, 0, 1.5, _t = 'Vector3' } end
+            return nil
+          end
+        end""")(self.fake)
+        self.weapon_in_hand("a955c4ea6f6d4203")
+        self.fake["mouse"]["right"] = True
+        self.frames(5)
+        self.assertEqual(self.lines(), [], "stale far na3ik9 with UB on must not override held na3ik9")
+
+    def test_custom_grenade_throw_key_binding(self):
+        # Default (choice 1) is G
+        self.nade_in_hand("c5c05fcb5747c799")
+        self.fake["down"]["g"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20)
+        self.fake["down"]["g"] = False
+
+        # Rebind to Mouse 4 (choice 3): extra_1 / x button 1 triggers, G does not
+        self.fake.changes["grenade_key"](3)
+        self.fake["down"]["g"] = True
+        self.frames(3)
+        self.assertEqual(self.lines(), [], "G must not trigger when rebound to Mouse 4")
+        self.fake["down"]["g"] = False
+        self.fake["mouse"]["extra_1"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20, "Mouse 4 (extra_1) should trigger grenade arc")
+        self.fake["mouse"]["extra_1"] = False
+        self.fake["mouse"]["x button 1"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20, "Mouse 4 (x button 1) should trigger grenade arc")
+        self.fake["mouse"]["x button 1"] = False
+
+        # Rebind to keyboard 'F' (choice 7)
+        self.fake.changes["grenade_key"](7)
+        self.fake["down"]["f"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20, "keyboard F should trigger grenade arc")
+        self.fake["down"]["f"] = False
+
+        # 'Custom key below' (choice 14): reads chef.bind().down()
+        self.fake.bound = "k"
+        self.fake.changes["grenade_key"](14)
+        self.fake["down"]["k"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20, "custom bind K should trigger grenade arc")
+        self.fake["down"]["k"] = False
+
+        # 'None (aim/equip only)' (choice 15): G does not trigger, right-click aiming still draws
+        self.fake.changes["grenade_key"](15)
+        self.fake["down"]["g"] = True
+        self.frames(3)
+        self.assertEqual(self.lines(), [], "None must suppress key trigger")
+        self.fake["mouse"]["right"] = True
+        self.frames(3)
+        self.assertGreater(len(self.lines()), 20, "right-click aiming must still draw")
 
 
 if __name__ == "__main__":
